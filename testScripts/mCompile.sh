@@ -1,22 +1,32 @@
 #!/bin/bash
 
 
-# NOTE: You will also need to modify your emClarity/mexFiles/mexCompile.m
-#   Set the mexPath, and modify the two library linker lines to point at your install of CUDA
-#   TODO set up a little configure script to do this and check other deps described below.
-# NOTE: You also will need to download the binaries from the emC_dependencies folder on drive
-export emC_DEPS="/sa_shared/software/emClarity_1.6.1.0/bin/deps"
-EMC_COMPILED_ROOT=/sa_shared/software/ # This is just for convenience, when you build for yourself
-############ lines 4-5 in mexFiles/mexCompile
-#mexPATH = '/groups/grigorieff/home/himesb/work/emClarity/mexFiles/';
-#CUDA_LIB = '-L/groups/grigorieff/home/himesb/thirdParty/cuda-10.0/lib64'   ... % NOTE if you leave a space at the end of this string, MATLAB does not parse the option correctly (which wouldn't matter in a normal compile line!)
-############
-### line 7 in testScripts/emClarity.m
-#compiled_PATH='/groups/grigorieff/home/himesb/work/emClarity';
-###################
+# Build configuration is taken from the environment so this script needs no
+# editing per machine. Override any of these before running:
+#
+#   emC_DEPS         Directory holding the emC_* dependency binaries
+#                    (emC_ctffind, emC_reconstruct3d, ...). These ship in the
+#                    bin/deps folder of a released emClarity binary.
+#   EMC_COMPILED_ROOT Parent directory the packaged build is staged under.
+#   EMC_MCR_ROOT     Root of the MATLAB (or MATLAB Runtime) install used at run
+#                    time; its runtime/glnxa64, bin/glnxa64 and sys/os/glnxa64
+#                    are added to the generated run script's LD_LIBRARY_PATH.
+#   MATLAB_FOR_COMPILING  The matlab executable used to compile (default: the
+#                    `matlab` on PATH, e.g. from `module load matlab/...`).
+#   CUDA_HOME        Root of the CUDA toolkit used by mexCompile.m (see notes
+#                    there for Blackwell / CUDA 13 requirements).
+#
+# GPU build note: mexFiles/mexCompile.m targets Turing -> Blackwell by default
+# (sm_75/80/86/89/100/120 + PTX). Blackwell needs CUDA >= 12.8 (13.x preferred);
+# set EMC_CUDA_ARCHS to trim the list when building with an older toolkit.
+
+export emC_DEPS="${emC_DEPS:-${HOME}/emClarity/emC_dependencies}"
+EMC_COMPILED_ROOT="${EMC_COMPILED_ROOT:-${HOME}/emClarity_builds}"
+EMC_MCR_ROOT="${EMC_MCR_ROOT:-/usr/local/MATLAB/MATLAB_Runtime}"
 
 # This is the version of matlab you will end up compiling with.
-MATLAB_FOR_COMPILING=matlab
+# Default: the `matlab` on PATH (e.g. provided by `module load matlab/...`).
+MATLAB_FOR_COMPILING="${MATLAB_FOR_COMPILING:-matlab}"
 
 # This grabs the first bit of the commit hash, which then is printed in the logfile
 shortHead=$(git rev-parse --short HEAD)
@@ -44,11 +54,11 @@ outName="$(basename ${mFile} .m)${post}"
 # bugs line. e.g. buggs=5testingFeature
 major=1
 minor=7
-bugs=0
-nightly=14
+bugs=1
+nightly=0
 
 binaryOutName="${major}_${minor}_${bugs}_${nightly}"
-scriptOutName="${major}_${minor}_${bugs}_${nightly}_v23a"
+scriptOutName="${major}_${minor}_${bugs}_${nightly}"
 
 EMC_VERSION=emClarity_${major}.${minor}.${bugs}.${nightly}
 
@@ -104,8 +114,9 @@ echo '# even in the event of a crash. (With program script added from EMC_tmpDir
 echo 'thisPID=$$'
 echo ''
 echo ''
-echo '# Note you no longer need to modify this line inside the singularity container:'
-echo 'MCR_BASH=/sa_shared/software/matlab2023/MATLAB/R2023a/runtime/glnxa64:/sa_shared/software/matlab2023/MATLAB/R2023a/bin/glnxa64:/sa_shared/software/matlab2023/MATLAB/R2023a/sys/os/glnxa64'
+echo '# MATLAB Runtime (or MATLAB) library paths, baked in from EMC_MCR_ROOT at'
+echo '# build time. Override at run time by exporting MCR_BASH before calling this.'
+echo "MCR_BASH=\${MCR_BASH:-${EMC_MCR_ROOT}/runtime/glnxa64:${EMC_MCR_ROOT}/bin/glnxa64:${EMC_MCR_ROOT}/sys/os/glnxa64}"
 echo ''
 echo ''
 echo '#Please modify this line to point to the install for emClarity binary'
